@@ -1,0 +1,112 @@
+name: AegisGate Zero-Trust CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  security-and-backend:
+    name: Backend Lint, SAST & Pytest
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: aegisgate
+          POSTGRES_PASSWORD: aegisgate_secret
+          POSTGRES_DB: aegisgate_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aegisgate -d aegisgate_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql+asyncpg://aegisgate:aegisgate_secret@localhost:5432/aegisgate_db
+      REDIS_URL: redis://localhost:6379/0
+      JWT_SECRET_KEY: aegisgate_dev_signing_secret_2026
+      JWT_ALGORITHM: HS256
+      ACCESS_TOKEN_TTL_SECONDS: 300
+      REFRESH_TOKEN_TTL_SECONDS: 86400
+      MOCK_UPSTREAM: "true"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend & security tooling
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+          pip install -r cli/requirements.txt
+          pip install ruff bandit
+
+      - name: Lint with Ruff
+        run: ruff check backend cli
+
+      - name: Static security scan with Bandit
+        run: bandit -r backend/app -ll
+
+      - name: Verify idempotent database seed
+        working-directory: backend
+        run: python -m app.db.seed
+
+      - name: Run Zero-Trust Pytest Suite
+        working-directory: backend
+        run: pytest -v
+
+  frontend-build:
+    name: Frontend Typecheck & Vite Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm install
+
+      - name: Typecheck and build production bundle
+        working-directory: frontend
+        run: npm run build
+
+  compose-validation:
+    name: Docker Compose Validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yml
+        run: docker compose config -q

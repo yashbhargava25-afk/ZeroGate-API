@@ -1,0 +1,55 @@
+version: "1.0"
+
+thresholds:
+  bola_distinct_ids_per_minute: 8
+  credential_stuffing_fails_per_minute: 5
+  impossible_travel_enabled: true
+  impossible_travel_window_seconds: 3600
+  sliding_window_seconds: 60
+  ip_block_ttl_seconds: 300
+  require_device_fingerprint_match: true
+
+roles:
+  ADMIN:
+    description: "Full administrative access across all gateway proxy routes"
+    allow:
+      - methods: ["GET", "POST", "PUT", "PATCH", "DELETE"]
+        paths:
+          - "/proxy/admin/*"
+          - "/proxy/users/*"
+          - "/proxy/records/*"
+          - "/proxy/reports/*"
+          - "/proxy/analytics/*"
+          - "/proxy/billing/*"
+          - "/proxy/system/*"
+          - "/proxy/orders/*"
+          - "/proxy/service/*"
+          - "/proxy/profile/*"
+          - "/proxy/metrics/*"
+          - "/proxy/incidents/*"
+  ANALYST:
+    description: "Security analyst read/query access to telemetry, reports, and records"
+    allow:
+      - methods: ["GET", "POST"]
+        paths:
+          - "/proxy/analytics/*"
+          - "/proxy/reports/*"
+          - "/proxy/records/*"
+          - "/proxy/incidents/*"
+          - "/proxy/profile/*"
+  MEMBER:
+    description: "Standard tenant member access to owned records and profile routes"
+    allow:
+      - methods: ["GET", "POST", "PUT", "PATCH"]
+        paths:
+          - "/proxy/records/*"
+          - "/proxy/profile/*"
+          - "/proxy/orders/*"
+  SERVICE_ACCOUNT:
+    description: "Scoped machine-to-machine service integration routes"
+    allow:
+      - methods: ["GET", "POST"]
+        paths:
+          - "/proxy/service/*"
+          - "/proxy/records/*"
+          - "/proxy/metrics/*"
